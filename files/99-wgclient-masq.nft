@@ -1,0 +1,9 @@
+# voyagebox : NAT permanent des clients LAN vers le tunnel Mullvad.
+# Recharge automatiquement par fw4 a CHAQUE reload du pare-feu,
+# donc insensible aux resets de firewall.wgclient.masq par wg-client.so.
+table inet wgmasq {
+    chain srcnat {
+        type nat hook postrouting priority srcnat + 1; policy accept;
+        oifname "wgclient" masquerade
+    }
+}

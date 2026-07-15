@@ -1,0 +1,27 @@
+#!/bin/sh
+# Mode portail captif pour la boite de voyage.
+#   portal-mode on  : autorise temporairement (10 min max) les clients a
+#                     joindre le reseau local du WiFi public (page de login)
+#                     et rend le DNS amont disponible.
+#   portal-mode off : reverrouille tout (NAT tunnel uniquement + DNS Mullvad).
+case "$1" in
+on)
+    touch /tmp/portal_mode
+    uci set dhcp.@dnsmasq[0].noresolv="0"
+    uci set firewall.@forwarding[0].enabled="1"
+    uci commit dhcp; uci commit firewall
+    /etc/init.d/dnsmasq restart
+    /etc/init.d/firewall reload
+    echo "Mode portail ACTIF pour 10 min max. Connectez-vous au portail puis: portal-mode off"
+    ;;
+off)
+    rm -f /tmp/portal_mode
+    uci set dhcp.@dnsmasq[0].noresolv="1"
+    uci set firewall.@forwarding[0].enabled="0"
+    uci commit dhcp; uci commit firewall
+    /etc/init.d/dnsmasq restart
+    /etc/init.d/firewall reload
+    echo "Mode voyage reverrouille (tunnel Mullvad obligatoire)."
+    ;;
+*) echo "usage: portal-mode on|off"; exit 1;;
+esac

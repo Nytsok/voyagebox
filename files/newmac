@@ -1,0 +1,23 @@
+#!/bin/sh
+# Rotation des identifiants traçables de la boite de voyage.
+# Prepare de NOUVEAUX identifiants aleatoires qui seront actifs au
+# prochain demarrage (le driver WiFi MTK ne lit sa MAC qu au chargement,
+# et son rechargement a chaud plante le noyau - ne jamais faire ca).
+#   newmac      : prepare pour le prochain boot
+#   newmac now  : prepare puis redemarre immediatement
+rand_hex() { hexdump -n"$1" -e "\"%02x\"" /dev/urandom; }
+# MAC de base radio : locally-administered (02:), dernier octet aligne
+# car le driver derive BSSID AP + MAC client apcli de cette base.
+BASE="02:$(rand_hex 1):$(rand_hex 1):$(rand_hex 1):$(rand_hex 1):$(printf "%02x" $(( 0x$(rand_hex 1) & 0xf0 )))"
+sed -i "s/^MacAddress=.*/MacAddress=$BASE/" /etc/wireless/mt7628/mt7628.dat
+grep -q "^MacAddress=" /etc/wireless/mt7628/mt7628.dat || sed -i "/^Default$/a MacAddress=$BASE" /etc/wireless/mt7628/mt7628.dat
+# MAC du port WAN ethernet
+uci set network.wan.macaddr="02:$(rand_hex 1):$(rand_hex 1):$(rand_hex 1):$(rand_hex 1):$(rand_hex 1)"
+# Hostname DHCP neutre et jetable (sinon la box annonce GL-MT300N-V2)
+H="PC-$(rand_hex 3)"
+uci set network.wwan.hostname="$H" 2>/dev/null
+uci set network.wan.hostname="$H"
+uci commit network
+logger -t newmac "identifiants prepares pour le prochain boot ($BASE / $H)"
+[ "$1" = now ] && { sync; reboot; }
+exit 0

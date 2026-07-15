@@ -1,0 +1,28 @@
+#!/bin/sh
+# Garde-fou boite de voyage Mullvad (voir memoire de config du 15/07/2026).
+# - reimpose kill switch + zone VPN apres toute reecriture du module GL
+# - expire le mode portail captif au bout de 10 min
+[ "$ACTION" = ifup ] && [ "$INTERFACE" = wgclient ] || exit 0
+if [ -f /tmp/portal_mode ]; then
+    now=$(date +%s); ts=$(date -r /tmp/portal_mode +%s 2>/dev/null || echo 0)
+    [ $((now - ts)) -gt 600 ] && /usr/bin/portal-mode off
+    exit 0
+fi
+CHANGED=0
+fix() {
+    [ "$(uci -q get "$1")" = "$2" ] && return 0
+    uci set "$1"="$2"
+    CHANGED=1
+}
+fix firewall.wgclient.masq 1
+fix firewall.wgclient.masq6 1
+fix firewall.@forwarding[0].enabled 0
+fix firewall.@forwarding[1].enabled 0
+fix vpnpolicy.global.kill_switch 1
+fix vpnpolicy.global.wan_access 0
+fix dhcp.@dnsmasq[0].noresolv 1
+if [ "$CHANGED" = 1 ]; then
+    uci commit firewall; uci commit vpnpolicy; uci commit dhcp
+    /etc/init.d/firewall reload >/dev/null 2>&1
+    logger -t wgclient-guard "config VPN re-appliquee"
+fi
