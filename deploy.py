@@ -207,6 +207,11 @@ def dry_run(a):
                 "$(uci -q get dhcp.@dnsmasq[0].server)\"")
     step("8. DNS fail-closed", dns == "1/10.64.0.1", f"noresolv/server = {dns}")
 
+    swi = r.run("uci -q get repeater.@main[0].switch_interval || echo -", check=False)
+    dcp = r.run("ls /etc/rc.d/S*dnscrypt* /etc/rc.d/S*stubby* 2>/dev/null | wc -l")
+    step("8b. Accélération boot", swi == "10" and dcp == "0",
+         f"repeater retry={swi}s, resolveurs DNS inutiles au boot={dcp}")
+
     mull = r.run("curl -sm15 https://am.i.mullvad.net/connected", check=False)
     wgm = r.run("nft list tables | grep -c wgmasq", check=False)
     step("9. Sortie Mullvad + NAT", "You are connected" in mull and wgm == "1",
@@ -344,6 +349,17 @@ uci commit repeater
           "/etc/init.d/cron restart")
     r.run("ACTION=ifup INTERFACE=wgclient /etc/hotplug.d/iface/99-wgclient-guard; "
           "/etc/init.d/firewall reload >/dev/null 2>&1", check=False)
+
+    print("[7c] Accélération boot/reconnexion…")
+    # Reconnexion plus rapide quand un AP est brièvement absent (défaut GL 30s).
+    r.run("uci set repeater.@main[0].switch_interval=10; "
+          "uci set repeater.@main[0].scan_interval=30; uci commit repeater",
+          check=False)
+    # dnscrypt-proxy/stubby tournent au boot mais sont inutilisés (DNS forcé
+    # vers Mullvad 10.64.0.1) : ralentissent le boot et consomment sur 128 Mo.
+    for svc in ("dnscrypt-proxy", "stubby"):
+        r.run(f"/etc/init.d/{svc} disable 2>/dev/null; "
+              f"/etc/init.d/{svc} stop 2>/dev/null", check=False)
 
     print("[8/9] WiFi diffusé + rotation des identifiants…")
     r.run(f"uci set wireless.@wifi-iface[0].ssid='{a.ap_ssid}'; "

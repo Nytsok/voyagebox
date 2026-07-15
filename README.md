@@ -123,6 +123,36 @@ nslookup mullvad.net 192.168.8.1                # → répond (DNS via tunnel)
 Test kill switch réel : couper le WiFi amont → les clients doivent perdre
 Internet **sans** basculer sur l'IP réelle ; le rétablir → retour ~1 min.
 
+## 4bis. Temps de démarrage — à quoi s'attendre
+
+Mesuré sur MT300N-V2 (SoC MT7628, 128 Mo). Repère power-on → prêt :
+
+| Phase | Durée | Nature |
+|---|---|---|
+| Noyau + montage overlay | ~17 s | matériel |
+| Attente d'entropie (`crng init`) | ~12 s | matériel (SoC bas de gamme) |
+| **Init/calibration puce WiFi MediaTek** | **~24 s** | **matériel — le plus gros poste, incompressible** |
+| Services + réseau LAN prêt (SSH) | → **~90 s** cumulés | |
+| Association à l'AP amont + handshake WireGuard | +~25–35 s | dépend de l'AP |
+| **Internet utilisable via Mullvad** | **~2 min** sur un AP public normal | |
+
+Points clés :
+- Les ~55 s de bas niveau (noyau + entropie + WiFi MTK) sont un **plancher
+  matériel** : aucun réglage logiciel ne les réduit sur ce modèle. Un GL.iNet
+  plus puissant (ex. GL-AXT1800) démarre nettement plus vite.
+- Un **partage de connexion de téléphone** rallonge fortement l'attente : il se
+  met en veille sans client et **randomise son BSSID**, si bien que le routeur
+  fait plusieurs cycles de scan avant de l'accrocher (jusqu'à +2–3 min observés).
+  Sur un vrai WiFi public toujours diffusé, l'association est quasi immédiate
+  après l'init WiFi.
+- Un **reboot logiciel** (`reboot`) ajoute ~35 s d'arrêt propre des services ;
+  débrancher/rebrancher saute cette étape.
+
+Optimisations appliquées par le playbook (étape 7c) :
+- répéteur : délai de re-tentative après échec 30 s → **10 s**, scan 60 s → 30 s ;
+- `dnscrypt-proxy` et `stubby` **désactivés** (résolveurs DNS inutilisés puisque
+  le DNS est forcé vers Mullvad) : boot allégé et RAM/CPU économisés.
+
 ## 5. Dépannage (leçons apprises)
 
 - **Clients sans Internet, routeur OK** → NAT : `nft list chain inet fw4 srcnat`
